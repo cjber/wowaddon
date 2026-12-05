@@ -349,6 +349,7 @@ export async function downloadCurseforge(
   ctx: Context,
   release: Release,
   signal?: AbortSignal,
+  maxBytes?: number,
 ): Promise<Uint8Array> {
   const endpoint = assertHttps(release.url);
   const match = /^\/api\/v1\/mods\/(\d+)\/files\/(\d+)\/download$/.exec(endpoint.pathname);
@@ -357,6 +358,7 @@ export async function downloadCurseforge(
   try {
     return await requestBytes(release.url, {
       signal,
+      maxBytes,
       browser: true,
       validateRedirect: forgeRedirect,
     });
@@ -374,7 +376,7 @@ export async function downloadCurseforge(
       );
       const url = assertHttps(response.data);
       forgeRedirect(url);
-      return requestBytes(url.href, { signal, validateRedirect: forgeRedirect });
+      return requestBytes(url.href, { signal, maxBytes, validateRedirect: forgeRedirect });
     }
     if (error instanceof WowaddonError && error.code === "HTTP_403")
       throw new WowaddonError("CF_BLOCKED", "CurseForge blocked the request (try again later)");
