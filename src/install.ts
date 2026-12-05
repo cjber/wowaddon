@@ -440,7 +440,8 @@ export async function readRelease(
   release: Release,
   signal?: AbortSignal,
 ): Promise<Archive> {
-  // The archive is staged beside the AddOns folder, so the space there bounds both the download and its entries.
+  // The archive is staged beside the AddOns folder, so the space there bounds both the download and its entries,
+  // each measured when it starts: space can free up during a long download.
   const maxBytes = await availableArchiveBytes(ctx.addonsDir);
   const bytes =
     entry.kind === "cf"
@@ -454,7 +455,7 @@ export async function readRelease(
     flavor: ctx.flavor,
     source: release.archive === "source",
     signal,
-    maxBytes,
+    maxBytes: await availableArchiveBytes(ctx.addonsDir),
   });
 }
 async function replacement(ctx: Context, replaceDev: DevLink | undefined, folder: string) {
