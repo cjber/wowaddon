@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Add-on downloads over 200 MiB install when the target volume has enough free space, in place of a fixed
+  download size limit.
+
 ## [2.3.7] - 2026-11-27
 
 ### Fixed

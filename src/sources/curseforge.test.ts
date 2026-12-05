@@ -373,3 +373,18 @@ test("hostile CF download redirects never trigger a request to the target", asyn
   ).rejects.toMatchObject({ code: "HTTP_REDIRECT" });
   expect(calls).toBe(1);
 });
+test("CF download is bounded by the caller's byte cap, not a fixed size", async () => {
+  const release = {
+    version: "v1",
+    versionKey: "8970646",
+    archive: "package" as const,
+    url: "https://www.curseforge.com/api/v1/mods/1708506/files/8970646/download",
+  };
+  setFetch(async () => new Response("zip bytes"));
+  await expect(downloadCurseforge(fixture.ctx, release, undefined, 4)).rejects.toMatchObject({
+    code: "HTTP_SIZE",
+  });
+  expect(
+    new TextDecoder().decode(await downloadCurseforge(fixture.ctx, release, undefined, 9)),
+  ).toBe("zip bytes");
+});

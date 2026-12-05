@@ -440,12 +440,16 @@ export async function readRelease(
   release: Release,
   signal?: AbortSignal,
 ): Promise<Archive> {
+  // The archive is staged beside the AddOns folder, so the space there bounds both the download and its entries,
+  // each measured when it starts: space can free up during a long download.
+  const maxBytes = await availableArchiveBytes(ctx.addonsDir);
   const bytes =
     entry.kind === "cf"
-      ? await downloadCurseforge(ctx, release, signal)
+      ? await downloadCurseforge(ctx, release, signal, maxBytes)
       : await requestBytes(release.url, {
           credentials: await getCredentials(ctx),
           signal,
+          maxBytes,
         });
   return readArchive(bytes, {
     flavor: ctx.flavor,
