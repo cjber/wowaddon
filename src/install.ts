@@ -189,9 +189,13 @@ export interface DevLink {
   sha?: string;
   repo?: string;
 }
+// The same build: the same release tag and the same commit. GitHub writes a sha in either case.
+const sameBuild = (a: DevLink, b: DevLink) =>
+  a.tag === b.tag && a.sha?.toLowerCase() === b.sha?.toLowerCase();
 export interface Protection {
   protected: boolean;
-  // A symlinked dev build whose TOC names the release it was built from.
+  // A symlinked dev build whose TOC names the release it was built from. Absent when the addon's
+  // own folders carry different builds.
   dev?: DevLink;
   // Protected for a reason that cannot expire, such as a git checkout or worktree.
   blocked: boolean;
@@ -265,14 +269,14 @@ export async function protection(
     if (state.other) blocked = true;
     if (state.symlink) {
       const found = await devLinkIn(ctx, folder);
-      if (found) dev ??= found;
-      else blocked = true;
+      if (!found || (dev && !sameBuild(dev, found))) blocked = true;
+      dev ??= found;
     }
   }
   return {
     protected: guarded,
     blocked,
-    ...(dev ? { dev } : {}),
+    ...(!blocked && dev ? { dev } : {}),
     ...(sharedDevFolders.length ? { sharedDevFolders } : {}),
   };
 }
@@ -457,17 +461,13 @@ export async function readRelease(
     maxBytes: await availableArchiveBytes(ctx.addonsDir),
   });
 }
-// A folder this install may replace: a symlinked dev link stamped with the same build as the
-// expired one, so every folder that build ships is replaced together. Another build, an unstamped
-// symlink and a checkout all stay protected.
+// A folder this install may replace: a symlinked dev link of the same build as the expired one, so
+// every folder that build ships is replaced together. Another build, an unstamped symlink and a
+// checkout stay protected; transact never touches another addon's dev link.
 async function replacement(ctx: Context, replaceDev: DevLink | undefined, folder: string) {
   if (!replaceDev) return false;
   const found = await devLinkIn(ctx, folder);
-  return (
-    !!found &&
-    found.tag === replaceDev.tag &&
-    found.sha?.toLowerCase() === replaceDev.sha?.toLowerCase()
-  );
+  return !!found && sameBuild(found, replaceDev);
 }
 function otherOwners(state: State, id: string, folder: string): string[] {
   const name = folder.toLowerCase();

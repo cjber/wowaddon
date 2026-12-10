@@ -4,6 +4,7 @@ import { basename, dirname, join } from "node:path";
 import { Uint8ArrayReader, ZipReader } from "@zip.js/zip.js";
 import { CURSE_TOOLS } from "./discover/curseforge";
 import { setFetch } from "./http";
+import { DEV_SKIPPED } from "./install";
 import { manifestPath } from "./manifest";
 import { addAddon, keyProblems, listRows, removeAddon, syncAddons } from "./service";
 import { readState, writeState } from "./state";
@@ -108,13 +109,28 @@ async function installRoutes() {
   });
   return calls;
 }
-async function devBuild(version: string, tag: string, compare: unknown = { status: "behind" }) {
+// A gh a/foo dev checkout linked into one AddOns folder per name, each TOC stamped with that
+// folder's build, and a release archive shipping those same folders.
+async function devBuild(
+  version: string,
+  tag: string,
+  compare: unknown = { status: "behind" },
+  folders: Record<string, string> = { Foo: version },
+) {
   const target = join(fixture.root, "dev-build/Foo");
+  const names = Object.keys(folders);
   await mkdir(target, { recursive: true });
-  await writeFile(join(target, "Foo.toc"), `## Interface: 16001\n## Version: ${version}\n`);
+  for (const [folder, stamped] of Object.entries(folders)) {
+    await writeFile(join(target, `${folder}.toc`), `## Interface: 16001\n## Version: ${stamped}\n`);
+    await symlink(target, join(fixture.ctx.addonsDir, folder));
+  }
   await writeFile(join(target, "marker"), "dev");
-  await symlink(target, join(fixture.ctx.addonsDir, "Foo"));
-  const bytes = await zip({ "Foo/Foo.toc": "## Interface: 16001", "Foo/marker": "new" });
+  const files: Record<string, string> = {};
+  for (const folder of names) {
+    files[`${folder}/${folder}.toc`] = "## Interface: 16001";
+    files[`${folder}/marker`] = "new";
+  }
+  const bytes = await zip(files);
   setFetch(async (url) => {
     if (url === "https://api.github.com/repos/a/foo/releases?per_page=100&page=1")
       return json([
@@ -420,73 +436,30 @@ test("sync --dry-run predicts an expired dev build without touching its link", a
   expect((await lstat(join(fixture.ctx.addonsDir, "Foo"))).isSymbolicLink()).toBe(true);
   expect(await readFile(join(target, "marker"), "utf8")).toBe("dev");
 });
-// Issue #125: one dev checkout linked as two AddOns folders, only the main TOC naming the project
-// and repository, and a CurseForge release whose archive ships both folders.
-const devFolders = ["GatheringGuideForever", "GatheringGuideForever_Skinning"];
-async function twoFolderDevBuild(secondSha = "6d34532") {
-  const target = join(fixture.root, "dev-build/GatheringGuideForever");
-  await mkdir(target, { recursive: true });
-  await writeFile(join(target, "marker"), "dev");
-  await writeFile(
-    join(target, "GatheringGuideForever.toc"),
-    "## Interface: 16001\n## Version: 0.4.6-dev+6d34532\n## X-Website: https://github.com/cjber/gathering-guide-forever\n## X-Curse-Project-ID: 1861408\n",
-  );
-  await writeFile(
-    join(target, "GatheringGuideForever_Skinning.toc"),
-    `## Interface: 16001\n## Version: 0.4.6-dev+${secondSha}\n`,
-  );
-  for (const folder of devFolders) await symlink(target, join(fixture.ctx.addonsDir, folder));
-  const bytes = await zip({
-    "GatheringGuideForever/GatheringGuideForever.toc": "## Interface: 16001\n## Version: 0.4.7\n",
-    "GatheringGuideForever/marker": "new",
-    "GatheringGuideForever_Skinning/GatheringGuideForever_Skinning.toc":
-      "## Interface: 16001\n## Version: 0.4.7\n",
-    "GatheringGuideForever_Skinning/marker": "new",
-  });
-  setFetch(
-    routeFetch({
-      "https://www.curseforge.com/api/v1/mods/1861408/files?pageIndex=0&pageSize=50&sort=dateCreated&sortDescending=true":
-        {
-          data: [
-            {
-              id: 7,
-              projectId: 1861408,
-              displayName: "v0.4.7-forever",
-              fileName: "GatheringGuideForever-0.4.7-forever.zip",
-              gameVersionTypeIds: [88568],
-              gameVersions: ["1.60.0"],
-              releaseType: 1,
-              dateCreated: "2026-12-09",
-            },
-          ],
-          pagination: { totalCount: 1 },
-        },
-      "https://www.curseforge.com/api/v1/mods/1861408/files/7/dependencies?index=0&pageSize=50": {
-        data: [],
-        pagination: { index: 0, pageSize: 50, totalCount: 0 },
-      },
-      "https://www.curseforge.com/api/v1/mods/1861408/files/7/download": new Response(bytes),
-      "https://api.github.com/repos/cjber/gathering-guide-forever/compare/v0.4.7...6d34532": {
-        status: "identical",
-      },
-    }).fetch,
-  );
-  await writeFile(manifestPath(fixture.ctx), "cf 1861408\n");
-  return target;
-}
+// Issue #125: one dev build linked as two AddOns folders, and a release shipping both.
+const build = "v1.0.0-dev+3fa2c1d";
+const secondFolder = "Foo_Skinning";
 test("check and sync replace every folder of an expired dev build", async () => {
-  const target = await twoFolderDevBuild();
+  const target = await devBuild(
+    build,
+    "v1.1.0",
+    { status: "identical" },
+    {
+      Foo: build,
+      [secondFolder]: build,
+    },
+  );
   expect((await listRows(fixture.ctx, { refresh: true }))[0]).toMatchObject({
     status: "update",
-    devTag: "0.4.6",
+    devTag: "v1.0.0",
   });
   expect((await syncAddons(fixture.ctx, { dryRun: true })).rows[0]).toMatchObject({
     status: "update",
-    devTag: "0.4.6",
+    devTag: "v1.0.0",
   });
   const [row] = (await syncAddons(fixture.ctx, {})).rows;
   expect(row.status).toBe("updated");
-  for (const folder of devFolders) {
+  for (const folder of ["Foo", secondFolder]) {
     const path = join(fixture.ctx.addonsDir, folder);
     expect((await lstat(path)).isSymbolicLink()).toBe(false);
     expect(await readFile(join(path, "marker"), "utf8")).toBe("new");
@@ -494,14 +467,92 @@ test("check and sync replace every folder of an expired dev build", async () => 
   expect(await readFile(join(target, "marker"), "utf8")).toBe("dev");
 });
 test("sync still skips when a second dev link is a different build", async () => {
-  const target = await twoFolderDevBuild("deadbee");
+  const target = await devBuild(
+    build,
+    "v1.1.0",
+    { status: "identical" },
+    {
+      Foo: build,
+      [secondFolder]: "v1.0.0-dev+deadbee",
+    },
+  );
+  // Not in state, so check cannot see the archive's second folder: the addon's own folders are
+  // unknown until the download. The installed-addon case below covers the agreement.
   expect((await syncAddons(fixture.ctx, {})).rows[0]).toMatchObject({
     status: "dev",
-    devTag: "0.4.6",
-    message: "dev build of 0.4.6, waiting for a newer release",
+    devTag: "v1.0.0",
+    message: "dev build of v1.0.0, waiting for a newer release",
   });
-  for (const folder of devFolders)
+  for (const folder of ["Foo", secondFolder])
     expect((await lstat(join(fixture.ctx.addonsDir, folder))).isSymbolicLink()).toBe(true);
+  expect(await readFile(join(target, "marker"), "utf8")).toBe("dev");
+});
+test("check and sync agree when an installed addon's own folders are different builds", async () => {
+  await devBuild(
+    build,
+    "v1.1.0",
+    { status: "identical" },
+    {
+      Foo: build,
+      [secondFolder]: "v1.0.0-dev+deadbee",
+    },
+  );
+  const current = await readState(fixture.ctx);
+  current.addons["gh:a/foo"] = {
+    version: "v0.9.0",
+    versionKey: "0",
+    folders: ["Foo", secondFolder],
+    installedAt: "before",
+  };
+  await writeState(fixture.ctx, current);
+  expect((await listRows(fixture.ctx, { refresh: true }))[0]).toMatchObject({
+    status: "dev",
+    message: DEV_SKIPPED,
+  });
+  expect((await syncAddons(fixture.ctx, {})).rows[0]).toMatchObject({
+    status: "dev",
+    message: DEV_SKIPPED,
+  });
+  for (const folder of ["Foo", secondFolder])
+    expect((await lstat(join(fixture.ctx.addonsDir, folder))).isSymbolicLink()).toBe(true);
+});
+test("a same-stamp dev link owned by another addon stays untouched", async () => {
+  // A monorepo checkout linked as A and LibB; LibB carries another CurseForge project's ID.
+  const target = join(fixture.root, "dev-build/A");
+  await mkdir(target, { recursive: true });
+  await writeFile(join(target, "marker"), "dev");
+  await writeFile(
+    join(target, "A.toc"),
+    "## Interface: 16001\n## Version: v1.0.0-dev+3fa2c1d\n## X-Website: https://github.com/a/foo\n## X-Curse-Project-ID: 1861408\n",
+  );
+  await writeFile(
+    join(target, "LibB.toc"),
+    "## Interface: 16001\n## Version: v1.0.0-dev+3fa2c1d\n## X-Curse-Project-ID: 999\n",
+  );
+  for (const folder of ["A", "LibB"]) await symlink(target, join(fixture.ctx.addonsDir, folder));
+  const bytes = await zip({
+    "A/A.toc": "## Interface: 16001\n## X-Curse-Project-ID: 1861408",
+    "A/marker": "new",
+    "LibB/LibB.toc": "## Interface: 16001\n## X-Curse-Project-ID: 999",
+    "LibB/marker": "new",
+  });
+  setFetch(
+    routeFetch({
+      [cfFilesUrl(1861408)]: {
+        data: [{ ...cfFile(1861408, 7), displayName: "v1.1.0-forever" }],
+        pagination: { totalCount: 1 },
+      },
+      [cfDependenciesUrl(1861408, 7)]: cfDependencies(),
+      [cfDownloadUrl(1861408, 7)]: new Response(bytes),
+      "https://api.github.com/repos/a/foo/compare/v1.1.0...3fa2c1d": { status: "identical" },
+    }).fetch,
+  );
+  await writeFile(manifestPath(fixture.ctx), "cf 1861408\n");
+  const [row] = (await syncAddons(fixture.ctx, {})).rows;
+  expect(row.status).toBe("updated");
+  expect((await lstat(join(fixture.ctx.addonsDir, "A"))).isSymbolicLink()).toBe(false);
+  expect(await readFile(join(fixture.ctx.addonsDir, "A/marker"), "utf8")).toBe("new");
+  expect((await lstat(join(fixture.ctx.addonsDir, "LibB"))).isSymbolicLink()).toBe(true);
   expect(await readFile(join(target, "marker"), "utf8")).toBe("dev");
 });
 test("check downloads only when a folder named like the addon is otherwise undecided", async () => {
