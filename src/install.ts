@@ -184,7 +184,6 @@ export async function foreignFolders(
   return found;
 }
 export interface DevLink {
-  folder: string;
   tag: string;
   // The commit the build was cut from, and the GitHub repository its TOC names.
   sha?: string;
@@ -207,7 +206,7 @@ async function devLinkIn(ctx: Context, folder: string): Promise<DevLink | undefi
   if (!tag) return undefined;
   const sha = devBuildSha(toc);
   const repo = tocGithubRepo(toc);
-  return { folder, tag, ...(sha ? { sha } : {}), ...(repo ? { repo } : {}) };
+  return { tag, ...(sha ? { sha } : {}), ...(repo ? { repo } : {}) };
 }
 // A dev build expires only when its commit is in the release: main is linear but a build of an
 // unmerged branch is not in a newer release. Without a sha, a repository or an answer from GitHub
@@ -458,9 +457,17 @@ export async function readRelease(
     maxBytes: await availableArchiveBytes(ctx.addonsDir),
   });
 }
+// A folder this install may replace: a symlinked dev link stamped with the same build as the
+// expired one, so every folder that build ships is replaced together. Another build, an unstamped
+// symlink and a checkout all stay protected.
 async function replacement(ctx: Context, replaceDev: DevLink | undefined, folder: string) {
-  if (replaceDev?.folder !== folder) return false;
-  return (await devLinkIn(ctx, folder))?.tag === replaceDev.tag;
+  if (!replaceDev) return false;
+  const found = await devLinkIn(ctx, folder);
+  return (
+    !!found &&
+    found.tag === replaceDev.tag &&
+    found.sha?.toLowerCase() === replaceDev.sha?.toLowerCase()
+  );
 }
 function otherOwners(state: State, id: string, folder: string): string[] {
   const name = folder.toLowerCase();
