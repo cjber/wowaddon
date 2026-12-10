@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [2.3.9] - 2026-12-10
+
 ### Fixed
 
 - `sync` replaces every folder of an expired dev build, so it no longer skips an addon that `check` reports as
