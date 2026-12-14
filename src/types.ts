@@ -22,14 +22,7 @@ export interface Release {
   requires?: string[];
 }
 export type Status =
-  | "missing"
-  | "current"
-  | "update"
-  | "updated"
-  | "unknown"
-  | "dev"
-  | "unmanaged"
-  | "error";
+  "missing" | "current" | "update" | "updated" | "unknown" | "dev" | "unmanaged" | "error";
 // A configured API key a source's own API rejected, for check to report instead of hiding it
 // behind the keyless fallback.
 export interface KeyProblem {
