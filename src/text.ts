@@ -30,14 +30,17 @@ function tidy(text: string): string {
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
-// One pass can rebuild a block from the fragments left by a nested one, so repeat until the
-// text settles.
+// Drops what a browser or Markdown renderer never shows: comments (an unclosed one hides the rest)
+// and script and style blocks. One pass can rebuild a block from the fragments left by a nested
+// one, so repeat until the text settles.
 function stripBlocks(html: string): string {
   let text = html;
   let previous: string;
   do {
     previous = text;
-    text = text.replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, "");
+    text = text
+      .replace(/<!--[\s\S]*?(?:-->|$)/g, "")
+      .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, "");
   } while (text !== previous);
   return text;
 }
@@ -66,7 +69,7 @@ export function bbcodeToText(text: string): string {
 }
 export function markdownToText(text: string): string {
   return tidy(
-    text
+    stripBlocks(text)
       .replace(/^#+\s*/gm, "")
       .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
       .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
