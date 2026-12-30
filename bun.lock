@@ -7,7 +7,7 @@
       "dependencies": {
         "@opentui/core": "0.9.19",
         "@opentui/react": "0.9.19",
-        "@zip.js/zip.js": "2.29.0",
+        "@zip.js/zip.js": "2.31.0",
         "react": "19.3.1",
       },
       "devDependencies": {
@@ -109,7 +109,7 @@
 
     "@typescript/typescript-win32-x64": ["@typescript/typescript-win32-x64@7.1.2", "", { "os": "win32", "cpu": "x64" }, "sha512-SNVdGaIOq1Ju3DwgbFp6ZgO3mLjR2Glav8VZkTVcfl3yrVVnU5XXKHLHzSNuuQzh/eB72A/+ekqeJ3vr8ofvgQ=="],
 
-    "@zip.js/zip.js": ["@zip.js/zip.js@2.29.0", "", {}, "sha512-RAgCRMFlqMW7punSG6UsDxlBQePfIlFR6dKLyVUS/TsLT0cO15Zjhl2HRL4g6Ca/580/QCGB4S5mvEsrVX+KHg=="],
+    "@zip.js/zip.js": ["@zip.js/zip.js@2.31.0", "", {}, "sha512-Tt3ofH04l309hTLpFWtoLdo51b2lGz1/x6hWCgXtG09II+/5IVU0tWtODgzxwjuaD4RiypsWb9J6FjPW91zeiw=="],
 
     "ansi-regex": ["ansi-regex@6.5.0", "", {}, "sha512-zhvbbbdt1kbw7EJ9OQoxmQcuaNR9P5kTj7e/YdmOSU10aHWbycofJxA6jKfoEy3vlLdctOF9ZHaxLtmSm998wQ=="],
 
