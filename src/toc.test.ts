@@ -42,6 +42,16 @@ test("a store release supersedes a dev build of an older tag, flavor suffix and 
   expect(releaseSupersedesDevBuild("v1.0.23-forever", "v1.0.24")).toBe(false);
   expect(releaseSupersedesDevBuild("Naowh suite 1.2.19", "v1.0.24")).toBe(false);
 });
+test("a pre-release orders below its release, and alpha, beta and rc builds by number", () => {
+  expect(releaseSupersedesDevBuild("v1.62.3-forever", "1.62.2-beta.1")).toBe(true);
+  expect(releaseSupersedesDevBuild("v1.62.2-forever", "1.62.2-beta.1")).toBe(true);
+  expect(releaseSupersedesDevBuild("v1.62.2-beta.2-forever", "1.62.2-beta.1")).toBe(true);
+  expect(releaseSupersedesDevBuild("v1.62.2-beta10", "1.62.2-beta9")).toBe(true);
+  expect(releaseSupersedesDevBuild("v1.62.2-rc.1", "1.62.2-beta.3")).toBe(true);
+  expect(releaseSupersedesDevBuild("v1.62.2-beta.1-forever", "1.62.2-beta.1")).toBe(false);
+  expect(releaseSupersedesDevBuild("v1.62.2-beta.1", "1.62.2")).toBe(false);
+  expect(releaseSupersedesDevBuild("v1.62.1", "1.62.2-beta.1")).toBe(false);
+});
 test("shared folder versions order any dotted number, and an unordered one lets the copy in", () => {
   expect(releaseVersionAtLeast("v1", "v2")).toBe(false);
   expect(releaseVersionAtLeast("v3", "v2")).toBe(true);
