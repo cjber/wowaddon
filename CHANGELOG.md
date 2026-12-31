@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `sync` replaces a dev build of a pre-release tag (`1.2.0-beta.1-dev+sha`) once a newer release contains its
+  commit, including the final `1.2.0`, in place of keeping the link forever.
+
 ## [2.3.10] - 2026-12-16
 
 ### Fixed

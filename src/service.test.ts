@@ -415,6 +415,12 @@ test("sync replaces an expired dev build and leaves its target untouched", async
   expect(await readFile(join(target, "marker"), "utf8")).toBe("dev");
   expect(await readFile(join(target, "Foo.toc"), "utf8")).toContain("v1.0.0-dev+3fa2c1d");
 });
+test("sync replaces a dev build of a beta tag once a stable release contains it", async () => {
+  await devBuild("1.62.2-beta.1-dev+3fa2c1d", "v1.62.3");
+  const [row] = (await syncAddons(fixture.ctx, {})).rows;
+  expect(row.message).toBe("dev build of 1.62.2-beta.1 replaced by v1.62.3");
+  expect((await lstat(join(fixture.ctx.addonsDir, "Foo"))).isSymbolicLink()).toBe(false);
+});
 test("sync keeps a dev build of a commit the newer release does not contain", async () => {
   const target = await devBuild("v1.0.0-dev+3fa2c1d", "v1.1.0", { status: "diverged" });
   expect((await listRows(fixture.ctx, { refresh: true }))[0]).toMatchObject({

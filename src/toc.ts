@@ -38,19 +38,29 @@ export function tocGithubRepo(content: string): string | undefined {
 }
 // A store release is named after its tag plus the packager's flavor suffix (`v1.1.1-forever` for
 // tag `v1.1.1`), and main is linear, so a release whose version is above the dev build's tag
-// contains every commit the build was cut from.
-const releaseCore = /^v?(\d+(?:\.\d+)*)(?:-[a-z]+)?$/i;
-function releaseVersion(text: string): number[] | undefined {
-  return releaseCore.exec(text.trim())?.[1].split(".").map(Number);
+// contains every commit the build was cut from. A tag may mark a pre-release (`v1.2.0-beta.1`),
+// which orders below `v1.2.0`; any other word after the number is the suffix.
+const releasePattern = /^v?(\d+(?:\.\d+)*)(?:-(alpha|beta|rc)(?:\.?(\d+))?)?(?:-[a-z]+)?$/i;
+const prereleaseStages = ["alpha", "beta", "rc"];
+function releaseVersion(text: string): { core: number[]; pre: number[] } | undefined {
+  const match = releasePattern.exec(text.trim());
+  if (!match) return undefined;
+  const [, core, stage, number] = match;
+  // A final release ranks after every pre-release stage.
+  const rank = stage ? prereleaseStages.indexOf(stage.toLowerCase()) : prereleaseStages.length;
+  return { core: core.split(".").map(Number), pre: [rank, Number(number ?? 0)] };
 }
 // Orders two dotted numeric versions part by part, a missing part counting as 0 (`v2` is `2.0.0`).
-function compareRelease(a: number[], b: number[]): number {
+function compareParts(a: number[], b: number[]): number {
   for (let i = 0; i < Math.max(a.length, b.length); i++) {
     const difference = (a[i] ?? 0) - (b[i] ?? 0);
     if (difference) return difference;
   }
   return 0;
 }
+type Version = NonNullable<ReturnType<typeof releaseVersion>>;
+const compareRelease = (a: Version, b: Version) =>
+  compareParts(a.core, b.core) || compareParts(a.pre, b.pre);
 export function releaseSupersedesDevBuild(releaseVersionText: string, devTag: string): boolean {
   const a = releaseVersion(releaseVersionText);
   const b = releaseVersion(devTag);
